@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Family Chat AI</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  /* Smooth chat bubble animation */
+  .chat-bubble {
+    transition: all 0.3s ease-in-out;
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  .chat-bubble.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+</style>
+</head>
+<body class="bg-gray-100 flex flex-col h-screen text-gray-900">
+
+<!-- LOGIN PAGE -->
+<section id="loginPage" class="flex-1 flex items-center justify-center">
+  <div class="bg-white shadow-xl rounded-2xl p-8 w-96">
+    <h1 class="text-3xl font-bold text-blue-600 text-center mb-6">Family Chat AI</h1>
+    <input id="username" type="text" placeholder="Username" class="border w-full p-2 rounded mb-3"/>
+    <input id="password" type="password" placeholder="Password" class="border w-full p-2 rounded mb-3"/>
+    <button id="loginBtn" class="bg-blue-600 w-full text-white p-2 rounded hover:bg-blue-700 mb-2">Login</button>
+    <button id="signupBtn" class="bg-green-600 w-full text-white p-2 rounded hover:bg-green-700">Sign Up</button>
+  </div>
+</section>
+
+<!-- CHAT PAGE -->
+<section id="chatPage" class="hidden flex-1 flex flex-col">
+
+  <!-- HEADER -->
+  <header class="bg-white shadow p-4 flex justify-between items-center">
+    <h1 class="text-2xl font-bold text-blue-600">👨‍👩‍👧 Family Chat AI</h1>
+    <div class="flex space-x-3 items-center">
+      <select id="chatSelector" class="border rounded p-1 text-sm"></select>
+      <button id="newChatBtn" class="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700">New Chat</button>
+      <button id="logoutBtn" class="text-red-600 underline text-sm">Logout</button>
+    </div>
+  </header>
+
+  <!-- MAIN CHAT -->
+  <main id="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-50"></main>
+
+  <!-- FOOTER INPUT -->
+  <footer class="p-4 bg-white border-t flex space-x-2">
+    <input id="userInput" type="text" placeholder="Type your message..." class="flex-1 border rounded p-2"/>
+    <button id="voiceBtn" class="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700">🎙️ Speak</button>
+    <button id="sendBtn" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">Send</button>
+  </footer>
+</section>
+
+<script>
+  // ==========================
+  // VARIABLES
+  // ==========================
+  const loginPage = document.getElementById("loginPage");
+  const chatPage = document.getElementById("chatPage");
+  const usernameInput = document.getElementById("username");
+  const passwordInput = document.getElementById("password");
+  const loginBtn = document.getElementById("loginBtn");
+  const signupBtn = document.getElementById("signupBtn");
+  const logoutBtn = document.getElementById("logoutBtn");
+  const chatContainer = document.getElementById("chatContainer");
+  const userInput = document.getElementById("userInput");
+  const sendBtn = document.getElementById("sendBtn");
+  const voiceBtn = document.getElementById("voiceBtn");
+  const chatSelector = document.getElementById("chatSelector");
+
+  let activeUser = null;
+  let chats = []; // array of chat objects {name: "Chat 1", messages: []}
+  let currentChatIndex = 0;
+
+  // ==========================
+  // AUTH FUNCTIONS
+  // ==========================
+  function saveUser(username, password) {
+    const users = JSON.parse(localStorage.getItem("users") || "{}");
+    users[username] = users[username] || {password, chats: []};
+    localStorage.setItem("users", JSON.stringify(users));
+  }
+
+  function login(username, password) {
+    const users = JSON.parse(localStorage.getItem("users") || "{}");
+    if(users[username] && users[username].password===password){
+      activeUser=username;
+      chats = users[username].chats || [];
+      if(chats.length===0) createNewChat();
+      currentChatIndex=0;
+      renderChatSelector();
+      loadCurrentChat();
+      showChat();
+    } else alert("Invalid credentials");
+  }
+
+  loginBtn.onclick = () => login(usernameInput.value.trim(), passwordInput.value.trim());
+  signupBtn.onclick = () => {
+    const u = usernameInput.value.trim();
+    const p = passwordInput.value.trim();
+    if(!u||!p) return alert("Enter username & password");
+    const users=JSON.parse(localStorage.getItem("users")||"{}");
+    if(users[u]) return alert("User exists");
+    saveUser(u,p);
+    alert("Account created! Log in now.");
+  };
+  logoutBtn.onclick = () => { activeUser=null; showLogin(); };
+
+  function showLogin(){loginPage.classList.remove("hidden"); chatPage.classList.add("hidden");}
+  function showChat(){loginPage.classList.add("hidden"); chatPage.classList.remove("hidden");}
+
+  // ==========================
+  // CHAT MANAGEMENT
+  // ==========================
+  function createNewChat(){
+    const name="Chat "+(chats.length+1);
+    chats.push({name,messages:[]});
+    currentChatIndex=chats.length-1;
+    saveChats();
+    renderChatSelector();
+    loadCurrentChat();
+  }
+
+  function renderChatSelector(){
+    chatSelector.innerHTML="";
+    chats.forEach((c,i)=>{
+      const opt=document.createElement("option");
+      opt.value=i;
+      opt.textContent=c.name;
+      if(i===currentChatIndex) opt.selected=true;
+      chatSelector.appendChild(opt);
+    });
+  }
+
+  chatSelector.onchange = ()=> {
+    currentChatIndex=parseInt(chatSelector.value);
+    loadCurrentChat();
+  }
+
+  function loadCurrentChat(){
+    chatContainer.innerHTML="";
+    const currentChat = chats[currentChatIndex];
+    currentChat.messages.forEach(m=>appendMessage(m.sender,m.text));
+  }
+
+  function saveChats(){
+    const users=JSON.parse(localStorage.getItem("users")||"{}");
+    users[activeUser].chats=chats;
+    localStorage.setItem("users",JSON.stringify(users));
+  }
+
+  document.getElementById("newChatBtn").onclick=createNewChat;
+
+  // ==========================
+  // CHAT FUNCTIONS
+  // ==========================
+  function appendMessage(sender,text){
+    const div=document.createElement("div");
+    div.className="chat-bubble "+(sender==="user"?"text-right":"text-left");
+    div.innerHTML=`<div class="inline-block bg-${sender==="user"?"blue":"gray"}-200 rounded-2xl px-4 py-2 my-1 max-w-lg">${sender==="user"?"You":"Family Chat AI"}: ${text}</div>`;
+    chatContainer.appendChild(div);
+    setTimeout(()=>div.classList.add("show"),10);
+    chatContainer.scrollTop=chatContainer.scrollHeight;
+  }
+
+  // ==========================
+  // OPENAI API PLACEHOLDER
+  // ==========================
+  const OPENAI_API_KEY = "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";
+  // ⚠️ Replace with your key. Keep private!
+
+  async function sendMessage(){
+    const text=userInput.value.trim();
+    if(!text) return;
+    appendMessage("user",text);
+    chats[currentChatIndex].messages.push({sender:"user",text});
+    saveChats();
+    userInput.value="";
+    appendMessage("assistant","Thinking...");
+    chats[currentChatIndex].messages.push({sender:"assistant",text:"Thinking..."});
+    saveChats();
+
+    try{
+      const response = await fetch("https://api.openai.com/v1/responses",{
+        method:"POST",
+        headers:{
+          "Content-Type":"application/json",
+          "Authorization":`Bearer ${OPENAI_API_KEY}`
+        },
+        body:JSON.stringify({model:"gpt-4.1-mini",input:text})
+      });
+      if(!response.ok) throw new Error("API call failed");
+      const data=await response.json();
+      const aiText=data.output?.[0]?.content?.[0]?.text || "Sorry, Family Chat AI is down for maintenance.";
+      updateLastMessage("assistant",aiText);
+      chats[currentChatIndex].messages[chats[currentChatIndex].messages.length-1]={sender:"assistant",text:aiText};
+      saveChats();
+    }catch(e){
+      const msg="Sorry, Family Chat AI is down.";
+      updateLastMessage("assistant",msg);
+      chats[currentChatIndex].messages[chats[currentChatIndex].messages.length-1]={sender:"assistant",text:msg};
+      saveChats();
+    }
+  }
+
+  function updateLastMessage(sender,newText){
+    const messages=chatContainer.querySelectorAll(".chat-bubble");
+    for(let i=messages.length-1;i>=0;i--){
+      if(messages[i].textContent.includes(sender==="user"?"You":"Family Chat AI")){
+        messages[i].innerHTML=`<div class="inline-block bg-${sender==="user"?"blue":"gray"}-200 rounded-2xl px-4 py-2 my-1 max-w-lg">${sender==="user"?"You":"Family Chat AI"}: ${newText}</div>`;
+        break;
+      }
+    }
+  }
+
+  sendBtn.onclick=sendMessage;
+  userInput.addEventListener("keypress",e=>{if(e.key==="Enter")sendMessage();});
+
+  // ==========================
+  // VOICE INPUT ONLY WHEN TAPPED
+  // ==========================
+  let recognizing=false;
+  let recognition;
+  if('webkitSpeechRecognition' in window){
+    recognition=new webkitSpeechRecognition();
+    recognition.lang='en-US';
+    recognition.continuous=false;
+    recognition.interimResults=false;
+
+    recognition.onresult=event=>{
+      const transcript=event.results[0][0].transcript;
+      userInput.value=transcript;
+      sendMessage();
+    }
+    recognition.onstart=()=>{voiceBtn.textContent="🛑 Stop";recognizing=true;}
+    recognition.onend=()=>{voiceBtn.textContent="🎙️ Speak";recognizing=false;}
+  } else {
+    voiceBtn.disabled=true;
+    voiceBtn.textContent="🎤 Not supported";
+  }
+
+  voiceBtn.addEventListener("click",()=>{
+    if(!recognition) return;
+    if(recognizing) recognition.stop();
+    else recognition.start();
+  });
+
+  // ==========================
+  // INIT
+  // ==========================
+  showLogin();
+
+</script>
+
+</body>
+</html>
